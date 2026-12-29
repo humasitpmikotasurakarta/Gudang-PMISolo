@@ -10,7 +10,7 @@ Arsitektur ini memungkinkan Anda meng-hosting tampilan aplikasi (**Frontend HTML
 Agar Google Apps Script dapat menerima *request* data dari Vercel, `Code.gs` kini telah dilengkapi fungsi **`doPost(e)`** dan output JSON `ContentService`.
 
 1. Buka editor **Google Apps Script** proyek Anda.
-2. Salin isi file **[Code.gs](file:///c:/Users/Humas%20IT/.gemini/antigravity/scratch/pmi-surakarta-warehouse/Code.gs)** terbaru ke dalam `Code.gs` di editor GAS (serta pastikan `Dashboard.gs`, `Database.gs`, `Barang.gs`, `Laporan.gs`, `Index.html`, `CSS.html`, `Components.html`, dan `JavaScript.html` sudah diperbarui).
+2. Salin isi file **`Code.gs`** terbaru ke dalam `Code.gs` di editor GAS (serta pastikan `Dashboard.gs`, `Database.gs`, `Barang.gs`, `Laporan.gs`, `Index.html`, `CSS.html`, `Components.html`, dan `JavaScript.html` sudah diperbarui).
 3. Klik tombol **Deploy** (kanan atas) &rarr; **Manage deployments** (Kelola deployment).
 4. Klik ikon **Edit (Pensil)** pada deployment aktif Anda:
    - Pada bagian **Version**, pilih **New version** (Versi baru).
@@ -18,7 +18,7 @@ Agar Google Apps Script dapat menerima *request* data dari Vercel, `Code.gs` kin
    - Pastikan **Who has access** = **Anyone** (Siapa saja) — *Wajib "Anyone" agar Vercel dapat mengakses endpoint `doPost` tanpa terblokir halaman login Google*.
 5. Klik **Deploy** dan salin **Web App URL** Anda (yang berakhiran `/exec`), contoh:
    ```text
-   https://script.google.com/macros/s/AKfycbxHdzDpsqR3BftxscXXwA_t2bTDN9QtjKj-vX4bG_JHc2cqYU2KR0pCFyTgbMZexe97/exec
+   https://script.google.com/macros/s/DEPLOYMENT_ID_ANDA/exec
    ```
 
 ---
@@ -26,9 +26,9 @@ Agar Google Apps Script dapat menerima *request* data dari Vercel, `Code.gs` kin
 ## Tahap 2: Deploy ke Vercel
 
 Proyek ini sudah dilengkapi:
-- **[build-vercel.js](file:///c:/Users/Humas%20IT/.gemini/antigravity/scratch/pmi-surakarta-warehouse/build-vercel.js)** — Menggabungkan `Index.html`, `CSS.html`, `Components.html`, dan `JavaScript.html` secara otomatis menjadi `dist/index.html` saat proses *build* di Vercel.
-- **[api/gas.js](file:///c:/Users/Humas%20IT/.gemini/antigravity/scratch/pmi-surakarta-warehouse/api/gas.js)** — Vercel Serverless Proxy bebas-CORS.
-- **[vercel.json](file:///c:/Users/Humas%20IT/.gemini/antigravity/scratch/pmi-surakarta-warehouse/vercel.json)** & **[package.json](file:///c:/Users/Humas%20IT/.gemini/antigravity/scratch/pmi-surakarta-warehouse/package.json)** — Konfigurasi build otomatis Vercel.
+- **`build-vercel.js`** — Menggabungkan `Index.html`, `CSS.html`, `Components.html`, dan `JavaScript.html` secara otomatis menjadi `dist/index.html` saat proses *build* di Vercel.
+- **`api/gas.js`** — Vercel Serverless Proxy bebas-CORS.
+- **`vercel.json`** & **`package.json`** — Konfigurasi build otomatis Vercel.
 
 ### Cara A: Deploy via GitHub / Vercel Dashboard
 1. Push folder proyek ini ke repository **GitHub** Anda.
@@ -46,9 +46,15 @@ npx vercel --prod
 
 ---
 
-## Tahap 3: Mengubah URL GAS Langsung dari Tampilan Login (Tanpa Redeploy)
+## Tahap 3: Mengubah URL GAS (Lewat Environment Variable)
 
-Apabila suatu saat URL deployment Google Apps Script Anda berubah, Anda **tidak perlu melakukan redeploy di Vercel**:
-1. Buka halaman Login aplikasi Anda di Vercel.
-2. Di bagian bawah kartu Login, klik tombol **"Atur URL GAS"**.
-3. Tempelkan URL Web App Google Apps Script (`/exec`) yang baru pada popup yang muncul, lalu klik **"Simpan & Hubungkan"**.
+URL backend **tidak bisa diganti dari halaman login/browser** (mencegah
+pengalihan ke backend palsu). Apabila URL deployment Google Apps Script
+berubah:
+
+1. Di Vercel Dashboard proyek ini, buka **Settings > Environment Variables**.
+2. Ubah nilai `GAS_WEB_APP_URL` ke URL Web App GAS yang baru (berakhiran `/exec`).
+3. **Redeploy** proyek agar nilai baru ter-injeksi saat build.
+
+Catatan: aplikasi tidak punya mode demo/database lokal. Bila backend tidak
+terjangkau, operasi dinyatakan gagal dan data **tidak** tersimpan di browser.

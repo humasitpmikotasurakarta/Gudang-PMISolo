@@ -153,7 +153,7 @@ function setupDatabase() {
   }
 
   seedDefaultSettings();
-  seedDefaultUsers();
+  var adminReady = seedDefaultUsers();
   seedDefaultDonors();
   seedInitialWarehouseData();
   recalculateAllStockBalances();
@@ -162,7 +162,8 @@ function setupDatabase() {
     success: true,
     spreadsheetId: ss.getId(),
     spreadsheetUrl: ss.getUrl(),
-    message: 'Setup Database 10 Sheet Gudang PMI Kota Surakarta berhasil dijalankan!'
+    message: 'Setup Database 10 Sheet Gudang PMI Kota Surakarta berhasil dijalankan!' +
+      (adminReady ? '' : ' PERINGATAN: akun Admin awal BELUM dibuat karena Script Properties INITIAL_ADMIN_PASSWORD belum diisi (min. 10 karakter). Isi property itu lalu jalankan setup lagi.')
   };
 }
 
@@ -492,59 +493,42 @@ function seedDefaultSettings() {
 }
 
 /**
- * Seeding 3 Akun Pengguna Default sesuai Level Akses (ADMIN, PETUGAS GUDANG, PIMPINAN).
+ * Membuat SATU akun Admin awal untuk instalasi baru.
+ * Password awal TIDAK ditulis di kode/repo: pemilik mengisinya lewat
+ * Script Properties "INITIAL_ADMIN_PASSWORD" (min. 10 karakter) di editor
+ * GAS sebelum menjalankan setupDatabase(), lalu menghapus property itu
+ * setelah login pertama dan mengganti password dari menu Pengguna.
+ * Akun Petugas/Pimpinan dibuat Admin dari menu Pengguna.
+ * Mengembalikan true bila akun Admin awal dibuat/sudah ada.
  */
 function seedDefaultUsers() {
   var existing = getSheetRecords(APP_CONFIG.SHEETS.USERS);
-  if (existing.length > 0) return;
+  if (existing.length > 0) return true;
+
+  var initialPassword = '';
+  try {
+    initialPassword = String(
+      PropertiesService.getScriptProperties().getProperty('INITIAL_ADMIN_PASSWORD') || ''
+    );
+  } catch (e) {}
+  if (initialPassword.length < 10) return false;
 
   var now = getCurrentTimestamp();
-  var defaultUsers = [
-    {
-      id_user: 'USR-ADMIN-001',
-      username: 'admin',
-      password_hash: hashPassword('admin123'),
-      nama_lengkap: 'Administrator Logistik PMI',
-      role: APP_CONFIG.ROLES.ADMIN,
-      jabatan: 'Kasubbid Logistik & Gudang PB',
-      email: 'logistik@pmisurakarta.or.id',
-      no_hp: '0271-646505',
-      status_aktif: 'AKTIF',
-      last_login: '',
-      created_at: now,
-      updated_at: now
-    },
-    {
-      id_user: 'USR-PETUGAS-001',
-      username: 'petugas',
-      password_hash: hashPassword('petugas123'),
-      nama_lengkap: 'Indro Sri Widodo',
-      role: APP_CONFIG.ROLES.PETUGAS_GUDANG,
-      jabatan: 'KaSie Kesiapsiagaan dan Respon / Petugas Gudang PB',
-      email: 'gudang@pmisurakarta.or.id',
-      no_hp: '081234567890',
-      status_aktif: 'AKTIF',
-      last_login: '',
-      created_at: now,
-      updated_at: now
-    },
-    {
-      id_user: 'USR-PIMPINAN-001',
-      username: 'pimpinan',
-      password_hash: hashPassword('pimpinan123'),
-      nama_lengkap: 'Wanto, S.KM.',
-      role: APP_CONFIG.ROLES.PIMPINAN,
-      jabatan: 'KaBag PB & Relawan / Pimpinan PMI Kota Surakarta',
-      email: 'markas@pmisurakarta.or.id',
-      no_hp: '0271-646505',
-      status_aktif: 'AKTIF',
-      last_login: '',
-      created_at: now,
-      updated_at: now
-    }
-  ];
-
-  batchInsertSheetRecords(APP_CONFIG.SHEETS.USERS, 'USERS', defaultUsers);
+  batchInsertSheetRecords(APP_CONFIG.SHEETS.USERS, 'USERS', [{
+    id_user: 'USR-ADMIN-001',
+    username: 'admin',
+    password_hash: hashPassword(initialPassword),
+    nama_lengkap: 'Administrator Logistik PMI',
+    role: APP_CONFIG.ROLES.ADMIN,
+    jabatan: 'Kasubbid Logistik & Gudang PB',
+    email: 'logistik@pmisurakarta.or.id',
+    no_hp: '0271-646505',
+    status_aktif: 'AKTIF',
+    last_login: '',
+    created_at: now,
+    updated_at: now
+  }]);
+  return true;
 }
 
 /**

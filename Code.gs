@@ -13,15 +13,11 @@
  * atau ketika dipanggil sebagai endpoint status/API dari Vercel (?ping=1 atau ?action=...).
  */
 function doGet(e) {
-  // Pastikan database 10 sheet sudah siap ketika aplikasi pertama kali diakses
-  try {
-    var ss = getDatabaseSpreadsheet();
-    if (!ss.getSheetByName(APP_CONFIG.SHEETS.USERS)) {
-      setupDatabase();
-    }
-  } catch (initErr) {}
-
-  // Jika dipanggil dari Vercel untuk pengecekan koneksi (?ping=1) atau GET API (?action=...)
+  // GET hanya untuk pengecekan koneksi (?ping=1) dan membuka tampilan aplikasi.
+  // Action API (termasuk LOGIN) wajib lewat POST agar token/password tidak
+  // bocor melalui URL, riwayat browser, dan log. Setup database TIDAK lagi
+  // dipicu otomatis dari akses publik; jalankan dari menu spreadsheet/editor
+  // GAS oleh pemilik, atau action SETUP_DATABASE oleh Admin yang sudah login.
   if (e && e.parameter) {
     if (e.parameter.ping === '1') {
       return createJsonOutput_({
@@ -34,20 +30,11 @@ function doGet(e) {
       });
     }
     if (e.parameter.action) {
-      var parsedPayload = {};
-      if (e.parameter.payload) {
-        try {
-          parsedPayload = JSON.parse(e.parameter.payload);
-        } catch (pErr) {}
-      } else {
-        parsedPayload = e.parameter;
-      }
-      var getResult = processApiRequest({
-        action: e.parameter.action,
-        token: e.parameter.token || '',
-        payload: parsedPayload
+      return createJsonOutput_({
+        success: false,
+        code: 'METHOD_NOT_ALLOWED',
+        message: 'Action API hanya diterima melalui POST.'
       });
-      return createJsonOutput_(getResult);
     }
   }
 
@@ -192,11 +179,14 @@ function processApiRequest(requestObj) {
 
       // 2. SETUP & BACKUP DATABASE
       case 'SETUP_DATABASE':
+        // Hanya Admin (canManageSettings). ID/URL spreadsheet tidak dikembalikan
+        // ke frontend agar alamat database tidak tersebar.
+        requireServerPermission(token, 'canManageSettings');
         var setupRes = setupDatabase();
         return {
           success: true,
           message: setupRes.message,
-          data: setupRes
+          data: { success: true, message: setupRes.message }
         };
 
       case 'BACKUP_DATABASE':

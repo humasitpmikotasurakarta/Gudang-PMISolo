@@ -71,11 +71,11 @@ function authenticateUser(username, plainPassword) {
 
   checkLoginRateLimit_(cleanUser);
 
-  // Pastikan database & akun default sudah terinisialisasi
+  // Tidak ada seeding otomatis dari jalur login publik. Instalasi baru
+  // di-setup pemilik lewat menu spreadsheet/editor GAS (lihat panduan).
   var users = getSheetRecords(APP_CONFIG.SHEETS.USERS);
   if (users.length === 0) {
-    setupDatabase();
-    users = getSheetRecords(APP_CONFIG.SHEETS.USERS);
+    throw new Error('Sistem belum di-setup. Hubungi Administrator untuk menjalankan setup awal.');
   }
 
   var inputHash = hashPassword(cleanPass);
@@ -99,7 +99,8 @@ function authenticateUser(username, plainPassword) {
   }
 
   var storedHash = String(foundUser.password_hash || '').trim();
-  if (!constantTimeEquals_(storedHash, inputHash) && !constantTimeEquals_(storedHash, cleanPass)) {
+  // Hanya hash yang diterima; password plaintext di sheet tidak lagi berlaku.
+  if (!constantTimeEquals_(storedHash, inputHash)) {
     recordLoginFailure_(cleanUser);
     throw new Error('Username atau password yang Anda masukkan salah.');
   }
@@ -142,6 +143,9 @@ function authenticateUser(username, plainPassword) {
  * Menyimpan session token ke CacheService dan PropertiesService.
  */
 function saveSessionToken(token, sessionUser) {
+  // Kedaluwarsa mutlak 6 jam sejak login, dicek di getSessionUserFromToken
+  // walaupun salinan di PropertiesService tidak punya TTL sendiri.
+  sessionUser.expires_at = new Date().getTime() + SESSION_TTL_SECONDS * 1000;
   var jsonStr = JSON.stringify(sessionUser);
   try {
     CacheService.getScriptCache().put('SESSION_' + token, jsonStr, SESSION_TTL_SECONDS);
@@ -192,11 +196,21 @@ function getSessionUserFromToken(token) {
 
   if (!raw) return null;
 
+  var parsed = null;
   try {
-    return JSON.parse(raw);
+    parsed = JSON.parse(raw);
   } catch (err) {
     return null;
   }
+
+  // Sesi lama tanpa expires_at dan sesi yang sudah lewat batas dianggap
+  // berakhir: hapus dari cache + properties agar tidak hidup lagi.
+  if (!parsed || !parsed.expires_at || new Date().getTime() > Number(parsed.expires_at)) {
+    try { CacheService.getScriptCache().remove(key); } catch (e3) {}
+    try { PropertiesService.getScriptProperties().deleteProperty(key); } catch (e4) {}
+    return null;
+  }
+  return parsed;
 }
 
 /**
@@ -219,12 +233,35 @@ function requireServerPermission(token, requiredPermissionKey) {
     throw authErr;
   }
 
-  // Gunakan data sesi dari CacheService (<2ms) tanpa harus membaca sheet USERS berulang kali
-  if (sessionUser.status_aktif && String(sessionUser.status_aktif).toUpperCase() !== 'AKTIF') {
-    var inactiveErr = new Error('Akun Anda tidak lagi aktif.');
+  // Cek ulang ke sheet USERS: akun yang dinonaktifkan, dihapus, atau diubah
+  // role-nya langsung berlaku, tidak menunggu sesi berakhir. Cache sheet
+  // di-invalidate setiap penulisan, jadi perubahan lewat aplikasi seketika.
+  var users = getSheetRecords(APP_CONFIG.SHEETS.USERS);
+  var freshUser = null;
+  for (var i = 0; i < users.length; i++) {
+    if (String(users[i].id_user) === String(sessionUser.id_user) ||
+        String(users[i].username || '').toLowerCase() === String(sessionUser.username || '').toLowerCase()) {
+      freshUser = users[i];
+      break;
+    }
+  }
+  if (!freshUser || String(freshUser.status_aktif || '').toUpperCase() !== 'AKTIF') {
+    var inactiveErr = new Error('Akun Anda tidak lagi aktif. Silakan login kembali.');
     inactiveErr.code = 'UNAUTHORIZED';
     throw inactiveErr;
   }
+  sessionUser = {
+    id_user: freshUser.id_user,
+    username: freshUser.username,
+    nama_lengkap: freshUser.nama_lengkap,
+    role: freshUser.role,
+    jabatan: freshUser.jabatan,
+    email: freshUser.email,
+    no_hp: freshUser.no_hp,
+    status_aktif: 'AKTIF',
+    login_at: sessionUser.login_at,
+    expires_at: sessionUser.expires_at
+  };
 
   var permissions = getRolePermissions(sessionUser.role);
 

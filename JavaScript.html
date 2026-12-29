@@ -1,4 +1,4 @@
-  <script>
+﻿  <script>
   /* ==========================================================================
    * SISTEM INFORMASI MANAJEMEN STOK GUDANG - PMI KOTA SURAKARTA
    * File: JavaScript.html
@@ -115,10 +115,8 @@
       new Date().toLocaleDateString('id-ID', opts) + ' | Gudang PB';
 
     if (APP_STATE.token) {
-      // Tampilkan aplikasi secara instan (0ms) dari snapshot lokal jika tersedia, lalu sinkronkan di background
-      if (restoreFastStateCache()) {
-        enterAuthenticatedApp(true);
-      }
+      // Sesi wajib terverifikasi ke server dulu sebelum data apa pun tampil;
+      // snapshot lokal tidak ditampilkan mendahului verifikasi.
       verifyExistingSession();
     }
   });
@@ -126,20 +124,19 @@
   /* ==========================================================================
    * 2. JEMBATAN KOMUNIKASI SERVER (UNIVERSAL BRIDGE: GAS NATIVE + VERCEL <-> GAS)
    * ==========================================================================
-   * Mendukung 3 mode otomatis:
+   * Mendukung 2 mode:
    * 1. Native Google Apps Script (google.script.run) jika dibuka dari URL script.google.com
    * 2. Vercel -> Google Apps Script REST API (HTTP POST doPost bebas-CORS dengan
-   *    Content-Type: text/plain;charset=utf-8 atau lewat /api/gas Serverless Proxy)
-   * 3. Fallback Preview Lokal jika dibuka offline / mode demo
+   *    Content-Type: text/plain;charset=utf-8)
+   * TIDAK ada fallback database lokal: bila backend tidak terjangkau, operasi
+   * dinyatakan gagal dengan jelas agar data tidak terasa tersimpan padahal
+   * hanya ada di browser. URL backend tidak bisa diganti dari browser
+   * (anti-phishing); ubah lewat env GAS_WEB_APP_URL di Vercel lalu redeploy.
    * ========================================================================== */
   var DEFAULT_GAS_WEB_APP_URL = 'https://script.google.com/macros/s/AKfycbxHdzDpsqR3BftxscXXwA_t2bTDN9QtjKj-vX4bG_JHc2cqYU2KR0pCFyTgbMZexe97/exec';
 
   function getGasWebAppUrl() {
-    return (
-      localStorage.getItem('PMI_SKA_GAS_WEB_APP_URL') ||
-      window.PMI_GAS_WEB_APP_URL ||
-      DEFAULT_GAS_WEB_APP_URL
-    ).trim();
+    return String(window.PMI_GAS_WEB_APP_URL || DEFAULT_GAS_WEB_APP_URL).trim();
   }
 
   function updateConnectionModeBadge() {
@@ -148,48 +145,8 @@
     if (typeof google !== 'undefined' && google.script && google.script.run) {
       el.textContent = 'GAS Native (Direct)';
     } else {
-      var url = getGasWebAppUrl();
-      if (url && url !== 'LOCAL_DEMO') {
-        el.textContent = 'Vercel \u2194 GAS Cloud API';
-      } else {
-        el.textContent = 'Mode Demo Lokal';
-      }
+      el.textContent = 'Vercel \u2194 GAS Cloud API';
     }
-  }
-
-  function openGasUrlConfigPopup() {
-    var currentUrl = getGasWebAppUrl();
-    showCustomPopup({
-      mode: 'prompt',
-      variant: 'info',
-      icon: 'bi-cloud-arrow-up-fill',
-      title: 'Konfigurasi URL Google Apps Script',
-      message: 'Masukkan URL Deployment Web App Google Apps Script (berakhiran /exec) agar aplikasi di Vercel terhubung langsung ke Google Spreadsheet Anda.',
-      detailHtml:
-        '<div class="small">' +
-          '<div><strong>Tips Deployment GAS:</strong></div>' +
-          '<div>1. Di Editor GAS klik <strong>Deploy &rarr; New deployment (Web app)</strong></div>' +
-          '<div>2. Set <em>Execute as:</em> <strong>Me</strong> &amp; <em>Who has access:</em> <strong>Anyone</strong></div>' +
-          '<div>3. Salin URL <code>https://script.google.com/macros/s/.../exec</code></div>' +
-        '</div>',
-      inputLabel: 'URL WEB APP GOOGLE APPS SCRIPT (/exec)',
-      defaultValue: currentUrl,
-      inputPlaceholder: 'https://script.google.com/macros/s/.../exec',
-      cancelText: 'Batal',
-      confirmText: 'Simpan & Hubungkan',
-      confirmIcon: 'bi-check2-circle'
-    }).then(function(newUrl) {
-      if (newUrl === null) return;
-      var clean = String(newUrl || '').trim();
-      if (!clean || clean === '-') {
-        localStorage.removeItem('PMI_SKA_GAS_WEB_APP_URL');
-        showToast('URL GAS dikembalikan ke pengaturan default.', 'success');
-      } else {
-        localStorage.setItem('PMI_SKA_GAS_WEB_APP_URL', clean);
-        showToast('URL Google Apps Script berhasil disimpan!', 'success');
-      }
-      updateConnectionModeBadge();
-    });
   }
 
   function callServerApi(action, payload, options) {
@@ -232,93 +189,58 @@
 
       // 2. Jika di-deploy di Vercel / Hosting Eksternal -> Panggil doPost(e) di Google Apps Script
       var gasUrl = getGasWebAppUrl();
-      if (gasUrl && gasUrl !== 'LOCAL_DEMO' && gasUrl.indexOf('https://script.google.com/') === 0) {
-        // Gunakan Content-Type: text/plain;charset=utf-8 agar tidak memicu CORS preflight (OPTIONS) di GAS
-        fetch(gasUrl, {
-          method: 'POST',
-          headers: {
-            'Content-Type': 'text/plain;charset=utf-8'
-          },
-          body: JSON.stringify(requestObj),
-          redirect: 'follow'
-        })
-          .then(function(httpRes) {
-            return httpRes.text();
-          })
-          .then(function(rawText) {
-            var response = null;
-            try {
-              response = JSON.parse(rawText);
-            } catch (parseErr) {
-              // Jika GAS belum di-deploy ulang dengan fungsi doPost(e), coba lewat Vercel Serverless Proxy /api/gas atau fallback
-              throw new Error('INVALID_GAS_JSON');
-            }
-            if (!response) {
-              showToast('Respons server GAS kosong.', 'danger');
-              reject(new Error('Respons server kosong'));
-              return;
-            }
-            if (!response.success) {
-              if (response.code === 'UNAUTHORIZED') {
-                handleForceLogout(response.message);
-              } else {
-                showToast(response.message || 'Terjadi kesalahan.', 'danger');
-              }
-              reject(new Error(response.message || 'Error'));
-              return;
-            }
-            resolve(response);
-          })
-          .catch(function(err) {
-            // Coba lewat Vercel Serverless Proxy (/api/gas) jika tersedia, atau gunakan fallback lokal bila belum dideploy
-            if (window.location.protocol !== 'file:' && err && err.message !== 'INVALID_GAS_JSON') {
-              fetch('/api/gas', {
-                method: 'POST',
-                headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify(Object.assign({}, requestObj, { _gasUrl: gasUrl }))
-              })
-                .then(function(proxyRes) { return proxyRes.json(); })
-                .then(function(proxyData) {
-                  if (proxyData && proxyData.success) {
-                    resolve(proxyData);
-                  } else if (proxyData && proxyData.message && !proxyData._fallback) {
-                    if (proxyData.code === 'UNAUTHORIZED') handleForceLogout(proxyData.message);
-                    else showToast(proxyData.message, 'danger');
-                    reject(new Error(proxyData.message));
-                  } else {
-                    throw new Error('PROXY_FALLBACK');
-                  }
-                })
-                .catch(function() {
-                  var localRes = handleLocalPreviewFallback(requestObj);
-                  if (!localRes.success) {
-                    showToast(localRes.message, 'danger');
-                    reject(new Error(localRes.message));
-                  } else {
-                    resolve(localRes);
-                  }
-                });
-            } else {
-              var localRes2 = handleLocalPreviewFallback(requestObj);
-              if (!localRes2.success) {
-                showToast(localRes2.message, 'danger');
-                reject(new Error(localRes2.message));
-              } else {
-                resolve(localRes2);
-              }
-            }
-          });
+      if (!gasUrl || gasUrl.indexOf('https://script.google.com/') !== 0) {
+        var cfgErr = new Error('Konfigurasi backend tidak valid. Hubungi Administrator. Data TIDAK tersimpan.');
+        showToast(cfgErr.message, 'danger');
+        reject(cfgErr);
         return;
       }
-
-      // 3. Fallback instan (0ms) jika dalam mode demo lokal
-      var localRes = handleLocalPreviewFallback(requestObj);
-      if (!localRes.success) {
-        showToast(localRes.message, 'danger');
-        reject(new Error(localRes.message));
-      } else {
-        resolve(localRes);
-      }
+      // Gunakan Content-Type: text/plain;charset=utf-8 agar tidak memicu CORS preflight (OPTIONS) di GAS
+      fetch(gasUrl, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'text/plain;charset=utf-8'
+        },
+        body: JSON.stringify(requestObj),
+        redirect: 'follow'
+      })
+        .then(function(httpRes) {
+          return httpRes.text();
+        })
+        .then(function(rawText) {
+          var response = null;
+          try {
+            response = JSON.parse(rawText);
+          } catch (parseErr) {
+            throw new Error('BACKEND_TIDAK_TERJANGKAU');
+          }
+          if (!response) {
+            throw new Error('BACKEND_TIDAK_TERJANGKAU');
+          }
+          if (!response.success) {
+            if (response.code === 'UNAUTHORIZED') {
+              handleForceLogout(response.message);
+            } else {
+              showToast(response.message || 'Terjadi kesalahan.', 'danger');
+            }
+            var srvErr = new Error(response.message || 'Error');
+            srvErr._serverMessage = true;
+            reject(srvErr);
+            return;
+          }
+          resolve(response);
+        })
+        .catch(function(err) {
+          // Backend gagal dihubungi: nyatakan gagal dengan jelas.
+          // TIDAK ada penyimpanan lokal pengganti.
+          if (err && err._serverMessage) {
+            reject(err);
+            return;
+          }
+          var netErr = new Error('Backend Gudang tidak terjangkau. Periksa koneksi lalu coba lagi. Data TIDAK tersimpan.');
+          showToast(netErr.message, 'danger');
+          reject(netErr);
+        });
     });
   }
 
@@ -772,11 +694,6 @@
   /* ==========================================================================
    * 3. AUTENTIKASI LOGIN & HAK AKSES (RBAC)
    * ========================================================================== */
-  function fillDemoLogin(user, pass) {
-    document.getElementById('loginUsername').value = user;
-    document.getElementById('loginPassword').value = pass;
-  }
-
   function togglePasswordVisibility() {
     var input = document.getElementById('loginPassword');
     var icon = document.getElementById('togglePassIcon');
@@ -1130,7 +1047,11 @@
   }
 
   function verifyExistingSession() {
-    syncInitialBundleSilently().catch(function() {
+    syncInitialBundleSilently().catch(function(err) {
+      // Backend tidak terjangkau bukan berarti sesi berakhir: token disimpan,
+      // halaman login tampil dengan pesan jelas, muat ulang untuk mencoba lagi.
+      // Sesi yang ditolak server sudah ditangani handleForceLogout di callServerApi.
+      if (err && err.message && err.message.indexOf('tidak terjangkau') !== -1) return;
       handleForceLogout();
     });
   }
@@ -5420,176 +5341,4 @@
     return '';
   }
 
-  /* ==========================================================================
-   * 17. FALLBACK PREVIEW LOKAL (JIKA DIBUKA DI BROWSER LOKAL DI LUAR GAS)
-   * Memungkinkan pengujian langsung seluruh fitur di browser lokal sebelum
-   * di-deploy ke Google Apps Script. Saat di Google Apps Script, bagian ini
-   * otomatis dilewati karena menggunakan google.script.run.processApiRequest.
-   * ========================================================================== */
-  var LOCAL_DB = null;
-
-  function initLocalPreviewDb() {
-    if (LOCAL_DB) return LOCAL_DB;
-    var saved = localStorage.getItem('PMI_SKA_LOCAL_PREVIEW_DB_V2');
-    if (saved) {
-      try {
-        LOCAL_DB = JSON.parse(saved);
-        return LOCAL_DB;
-      } catch (e) {}
-    }
-    var today = new Date().toISOString().substring(0, 10);
-    var dAman = new Date(Date.now() + 180 * 86400000).toISOString().substring(0, 10);
-    var dPerhatian = new Date(Date.now() + 60 * 86400000).toISOString().substring(0, 10);
-    var dSegera = new Date(Date.now() + 18 * 86400000).toISOString().substring(0, 10);
-    var dExpired = new Date(Date.now() - 10 * 86400000).toISOString().substring(0, 10);
-
-    LOCAL_DB = {
-      users: [
-        { id_user: 'USR-ADMIN-001', username: 'admin', pass: 'admin123', nama_lengkap: 'Administrator Logistik PMI', role: 'ADMIN', jabatan: 'Kasubbid Logistik & Gudang PB', email: 'logistik@pmisurakarta.or.id', no_hp: '0271-646505', status_aktif: 'AKTIF', last_login: today },
-        { id_user: 'USR-PETUGAS-001', username: 'petugas', pass: 'petugas123', nama_lengkap: 'Budi Santoso', role: 'PETUGAS GUDANG', jabatan: 'Staf Operasional Gudang PB', email: 'gudang@pmisurakarta.or.id', no_hp: '081234567890', status_aktif: 'AKTIF', last_login: today },
-        { id_user: 'USR-PIMPINAN-001', username: 'pimpinan', pass: 'pimpinan123', nama_lengkap: 'dr. Kepala Markas PMI', role: 'PIMPINAN', jabatan: 'Kepala Markas PMI Kota Surakarta', email: 'markas@pmisurakarta.or.id', no_hp: '0271-646505', status_aktif: 'AKTIF', last_login: today }
-      ],
-      donors: [
-        { id_donor: 'DNR-001', kode_donor: 'PMI-PST', nama_donor: 'PMI Pusat', jenis_donor: 'Internal PMI', keterangan: 'Bantuan Logistik Nasional' },
-        { id_donor: 'DNR-002', kode_donor: 'PMI-JTG', nama_donor: 'PMI Provinsi Jawa Tengah', jenis_donor: 'Internal PMI', keterangan: 'Dropping Logistik Provinsi' },
-        { id_donor: 'DNR-003', kode_donor: 'PMI-SKA', nama_donor: 'Pengadaan Mandiri PMI Kota Surakarta', jenis_donor: 'Mandiri', keterangan: 'Anggaran Rutin/Darurat' },
-        { id_donor: 'DNR-004', kode_donor: 'IFRC', nama_donor: 'IFRC', jenis_donor: 'Mitra Internasional', keterangan: 'Hibah Kemanusiaan' },
-        { id_donor: 'DNR-005', kode_donor: 'CSR-DONATUR', nama_donor: 'Donatur Masyarakat / CSR', jenis_donor: 'Donatur Umum', keterangan: 'Donasi Kemanusiaan' }
-      ],
-      items: [
-        { id_barang: 'BRG-FD-0001', kode_barang: 'FD-0001', nama_barang: 'Beras Premium Kemasan 5 Kg', kategori: 'FOOD ITEMS', subkategori: 'Makanan Pokok', satuan: 'Sak', harga_unit: 72500, sumber_donor: 'CSR-DONATUR', stok_minimum: 25, lokasi_rak: 'RAK-A1', has_expiry: 'YA', status_aktif: 'AKTIF', total_masuk: 120, total_keluar: 20, penyesuaian_opname: 0, saldo_stok: 100, total_nilai: 7250000, nearest_expired_date: dAman, status_stok: 'TERSEDIA' },
-        { id_barang: 'BRG-FD-0002', kode_barang: 'FD-0002', nama_barang: 'Mie Instan Kuah (Karton 40 Bks)', kategori: 'FOOD ITEMS', subkategori: 'Makanan Siap Saji', satuan: 'DUS', harga_unit: 112000, sumber_donor: 'PMI-JTG', stok_minimum: 15, lokasi_rak: 'RAK-A2', has_expiry: 'YA', status_aktif: 'AKTIF', total_masuk: 45, total_keluar: 10, penyesuaian_opname: 0, saldo_stok: 35, total_nilai: 3920000, nearest_expired_date: dPerhatian, status_stok: 'TERSEDIA' },
-        { id_barang: 'BRG-FD-0004', kode_barang: 'FD-0004', nama_barang: 'Sarden Kaleng 425gr', kategori: 'FOOD ITEMS', subkategori: 'Lauk Siap Saji', satuan: 'Kaleng', harga_unit: 24000, sumber_donor: 'PMI-PST', stok_minimum: 40, lokasi_rak: 'RAK-A4', has_expiry: 'YA', status_aktif: 'AKTIF', total_masuk: 28, total_keluar: 0, penyesuaian_opname: 0, saldo_stok: 28, total_nilai: 672000, nearest_expired_date: dSegera, status_stok: 'MENIPIS' },
-        { id_barang: 'BRG-FD-0005', kode_barang: 'FD-0005', nama_barang: 'Biskuit Energi Darurat / PMT', kategori: 'FOOD ITEMS', subkategori: 'Makanan Tambahan', satuan: 'Pak', harga_unit: 15000, sumber_donor: 'PMI-SKA', stok_minimum: 20, lokasi_rak: 'RAK-A5', has_expiry: 'YA', status_aktif: 'AKTIF', total_masuk: 12, total_keluar: 0, penyesuaian_opname: 0, saldo_stok: 12, total_nilai: 180000, nearest_expired_date: dExpired, status_stok: 'MENIPIS' },
-        { id_barang: 'BRG-NF-0001', kode_barang: 'NF-0001', nama_barang: 'Family Kit PMI Standar Nasional', kategori: 'NON FOOD', subkategori: 'Paket Bantuan', satuan: 'Box', harga_unit: 385000, sumber_donor: 'PMI-PST', stok_minimum: 20, lokasi_rak: 'RAK-B1', has_expiry: 'TIDAK', status_aktif: 'AKTIF', total_masuk: 65, total_keluar: 15, penyesuaian_opname: 0, saldo_stok: 50, total_nilai: 19250000, nearest_expired_date: '', status_stok: 'TERSEDIA' },
-        { id_barang: 'BRG-NF-0002', kode_barang: 'NF-0002', nama_barang: 'Hygiene Kit (Paket Kebersihan)', kategori: 'NON FOOD', subkategori: 'Paket Bantuan', satuan: 'Box', harga_unit: 210000, sumber_donor: 'IFRC', stok_minimum: 25, lokasi_rak: 'RAK-B2', has_expiry: 'TIDAK', status_aktif: 'AKTIF', total_masuk: 80, total_keluar: 0, penyesuaian_opname: 0, saldo_stok: 80, total_nilai: 16800000, nearest_expired_date: '', status_stok: 'TERSEDIA' },
-        { id_barang: 'BRG-OB-0001', kode_barang: 'OB-0001', nama_barang: 'Paracetamol 500mg (Box 100 Kaplet)', kategori: 'OBAT', subkategori: 'Analgesik', satuan: 'Box', harga_unit: 38000, sumber_donor: 'PMI-SKA', stok_minimum: 15, lokasi_rak: 'RAK-C1', has_expiry: 'YA', status_aktif: 'AKTIF', total_masuk: 50, total_keluar: 8, penyesuaian_opname: 0, saldo_stok: 42, total_nilai: 1596000, nearest_expired_date: dAman, status_stok: 'TERSEDIA' },
-        { id_barang: 'BRG-OB-0002', kode_barang: 'OB-0002', nama_barang: 'Povidone Iodine 10% 300ml (Betadine)', kategori: 'OBAT', subkategori: 'Antiseptik', satuan: 'Botol', harga_unit: 62000, sumber_donor: 'PMI-SKA', stok_minimum: 10, lokasi_rak: 'RAK-C2', has_expiry: 'YA', status_aktif: 'AKTIF', total_masuk: 32, total_keluar: 0, penyesuaian_opname: 0, saldo_stok: 32, total_nilai: 1984000, nearest_expired_date: dPerhatian, status_stok: 'TERSEDIA' }
-      ],
-      txIn: [
-        { id_masuk: 'IN-001', no_transaksi: 'BM-202611-0001', tanggal: today, id_barang: 'BRG-FD-0001', kode_barang: 'FD-0001', nama_barang: 'Beras Premium Kemasan 5 Kg', kategori: 'FOOD ITEMS', jumlah_masuk: 120, satuan: 'Sak', harga_unit: 72500, total_nilai: 8700000, sumber_donor: 'CSR-DONATUR', no_grn: 'GRN/PMI-SKA/01', no_request: 'REQ-01', expired_date: dAman, catatan: 'Saldo Awal Gudang PB', created_by: 'admin' },
-        { id_masuk: 'IN-002', no_transaksi: 'BM-202611-0002', tanggal: today, id_barang: 'BRG-NF-0001', kode_barang: 'NF-0001', nama_barang: 'Family Kit PMI Standar Nasional', kategori: 'NON FOOD', jumlah_masuk: 65, satuan: 'Box', harga_unit: 385000, total_nilai: 25025000, sumber_donor: 'PMI-PST', no_grn: 'GRN/PMI-SKA/02', no_request: 'REQ-02', expired_date: '', catatan: 'Dropping Logistik PMI Pusat', created_by: 'admin' }
-      ],
-      txOut: [
-        { id_keluar: 'OUT-001', no_transaksi: 'BK-202611-0001', tanggal: today, id_barang: 'BRG-FD-0001', kode_barang: 'FD-0001', nama_barang: 'Beras Premium Kemasan 5 Kg', kategori: 'FOOD ITEMS', jumlah_keluar: 20, satuan: 'Sak', harga_unit: 72500, total_nilai: 1450000, tujuan_distribusi: 'Posko Dapur Umum Kec. Pasar Kliwon', nama_penerima: 'Koordinator DU PMI', no_gdn: 'GDN/PMI-SKA/01', no_request: 'REQ-PB-01', penanggung_jawab: 'Budi Santoso', catatan: 'Respons Banjir Surakarta', created_by: 'petugas' }
-      ],
-      opname: [],
-      logs: [
-        { timestamp: today + ' 08:00:00', nama_user: 'Administrator Logistik PMI', username: 'admin', role: 'ADMIN', modul: 'SYSTEM', aksi: 'INIT', referensi_id: 'SETUP', detail_aktivitas: 'Inisialisasi database gudang PMI Kota Surakarta' }
-      ]
-    };
-    return LOCAL_DB;
-  }
-
-  function handleLocalPreviewFallback(req) {
-    var db = initLocalPreviewDb();
-    var act = req.action;
-    var p = req.payload || {};
-
-    if (act === 'LOGIN') {
-      var u = db.users.find(function(x) { return x.username === String(p.username || '').toLowerCase() && x.pass === p.password; });
-      if (!u) return { success: false, message: 'Username atau password salah.' };
-      var perms = {
-        canViewDashboard: true, canViewStok: true,
-        canManageMasterBarang: u.role === 'ADMIN',
-        canImportExcel: u.role === 'ADMIN',
-        canInputTransaksiMasuk: u.role !== 'PIMPINAN',
-        canEditTransaksiMasuk: u.role === 'ADMIN',
-        canInputTransaksiKeluar: u.role !== 'PIMPINAN',
-        canEditTransaksiKeluar: u.role === 'ADMIN',
-        canInputStockOpname: u.role !== 'PIMPINAN',
-        canApproveStockOpname: u.role === 'ADMIN',
-        canManageUsers: u.role === 'ADMIN'
-      };
-      return { success: true, message: 'Selamat datang, ' + u.nama_lengkap, data: { token: 'LOCAL_TOKEN_' + u.username, user: u, permissions: perms } };
-    }
-    if (act === 'GET_INITIAL_BUNDLE') {
-      var uInit = APP_STATE.user || db.users[0];
-      return {
-        success: true,
-        data: {
-          user: uInit,
-          permissions: { canManageMasterBarang: true, canImportExcel: true, canInputTransaksiMasuk: true, canEditTransaksiMasuk: true, canInputTransaksiKeluar: true, canEditTransaksiKeluar: true, canInputStockOpname: true, canApproveStockOpname: true, canManageUsers: true },
-          settings: APP_STATE.settings,
-          masterData: { items: db.items, donors: db.donors },
-          dashboard: handleLocalPreviewFallback({ action: 'GET_DASHBOARD', payload: p }).data,
-          transaksiMasuk: handleLocalPreviewFallback({ action: 'GET_TRANSAKSI_MASUK', payload: {} }).data,
-          transaksiKeluar: handleLocalPreviewFallback({ action: 'GET_TRANSAKSI_KELUAR', payload: {} }).data,
-          stockOpname: handleLocalPreviewFallback({ action: 'GET_STOCK_OPNAME', payload: {} }).data,
-          expiredMonitoring: handleLocalPreviewFallback({ action: 'GET_EXPIRED_MONITORING', payload: {} }).data
-        }
-      };
-    }
-    if (act === 'VERIFY_SESSION') {
-      var u2 = db.users[0];
-      return { success: true, data: { user: u2, permissions: { canManageMasterBarang: true, canImportExcel: true, canInputTransaksiMasuk: true, canEditTransaksiMasuk: true, canInputTransaksiKeluar: true, canEditTransaksiKeluar: true, canInputStockOpname: true, canApproveStockOpname: true, canManageUsers: true }, settings: APP_STATE.settings } };
-    }
-    if (act === 'GET_MASTER_BARANG') {
-      return { success: true, data: { items: db.items, donors: db.donors } };
-    }
-    if (act === 'GET_DASHBOARD') {
-      var totStok = 0, totNilai = 0, menipis = 0;
-      db.items.forEach(function(it) { totStok += it.saldo_stok; totNilai += it.total_nilai; if (it.saldo_stok <= it.stok_minimum) menipis++; });
-      return {
-        success: true,
-        data: {
-          stats: { totalJenisBarang: db.items.length, totalStokKeseluruhan: totStok, totalNilaiPersediaan: totNilai, jumlahTransaksiMasuk: db.txIn.length, totalUnitMasukPeriode: 185, jumlahTransaksiKeluar: db.txOut.length, totalUnitKeluarPeriode: 20, jumlahStokMenipis: menipis, jumlahBarangKedaluwarsa: 1, jumlahMendekatiKedaluwarsa: 3, pendingOpnameCount: db.opname.filter(function(o) { return o.status_persetujuan === 'PENDING'; }).length },
-          charts: {
-            categories: ['FOOD ITEMS', 'NON FOOD', 'OBAT'],
-            stokByCategory: [175, 130, 74],
-            nilaiByCategory: [12022000, 36050000, 3580000],
-            distribusiByCategory: [30, 15, 8],
-            monthly: { year: '2026', labels: ['Jan', 'Feb', 'Mar', 'Apr', 'Mei', 'Jun', 'Jul', 'Agu', 'Sep', 'Okt', 'Nov', 'Des'], masukQty: [40, 55, 30, 70, 45, 60, 80, 50, 65, 90, 185, 0], keluarQty: [20, 35, 25, 40, 30, 45, 50, 35, 40, 55, 43, 0] }
-          },
-          recentActivities: [
-            { no_transaksi: 'BM-202611-0001', dokumen_ref: 'GRN/PMI-SKA/01', tanggal: '2026-11-25', nama_barang: 'Beras Premium Kemasan 5 Kg', kode_barang: 'FD-0001', kategori: 'FOOD ITEMS', jenis: 'BARANG MASUK', jumlah: 120, satuan: 'Sak', mitra_tujuan: 'CSR-DONATUR' },
-            { no_transaksi: 'BK-202611-0001', dokumen_ref: 'GDN/PMI-SKA/01', tanggal: '2026-11-25', nama_barang: 'Beras Premium Kemasan 5 Kg', kode_barang: 'FD-0001', kategori: 'FOOD ITEMS', jenis: 'BARANG KELUAR', jumlah: 20, satuan: 'Sak', mitra_tujuan: 'Posko Dapur Umum Kec. Pasar Kliwon' }
-          ],
-          criticalStockList: db.items.filter(function(i) { return i.saldo_stok <= i.stok_minimum; }),
-          nearExpiryList: [
-            { nama_barang: 'Biskuit Energi Darurat / PMT', kode_barang: 'FD-0005', expired_date: db.items[3].nearest_expired_date, days_remaining: -10, saldo_stok: 12, satuan: 'Pak', status_expired: 'KEDALUWARSA' },
-            { nama_barang: 'Sarden Kaleng 425gr', kode_barang: 'FD-0004', expired_date: db.items[2].nearest_expired_date, days_remaining: 18, saldo_stok: 28, satuan: 'Kaleng', status_expired: 'SEGERA KEDALUWARSA' }
-          ]
-        }
-      };
-    }
-    if (act === 'GET_TRANSAKSI_MASUK') return { success: true, data: { transactions: db.txIn, nextAutoNumber: 'BM-202611-000' + (db.txIn.length + 1) } };
-    if (act === 'GET_TRANSAKSI_KELUAR') return { success: true, data: { transactions: db.txOut, nextAutoNumber: 'BK-202611-000' + (db.txOut.length + 1) } };
-    if (act === 'GET_STOCK_OPNAME') return { success: true, data: { records: db.opname, nextAutoNumber: 'SO-202611-0001' } };
-    if (act === 'GET_EXPIRED_MONITORING') {
-      return {
-        success: true,
-        data: {
-          summary: { kedaluwarsa: 1, segeraKedaluwarsa: 1, perhatian: 2, aman: 2 },
-          items: [
-            { kode_barang: 'FD-0005', nama_barang: 'Biskuit Energi Darurat / PMT', kategori: 'FOOD ITEMS', no_batch_dokumen: 'GRN/PMI-SKA/INIT/05', sumber_donor: 'PMI-SKA', saldo_stok_saat_ini: 12, satuan: 'Pak', lokasi_rak: 'RAK-A5', expired_date: db.items[3].nearest_expired_date, days_remaining: -10, status_expired: 'KEDALUWARSA' },
-            { kode_barang: 'FD-0004', nama_barang: 'Sarden Kaleng 425gr', kategori: 'FOOD ITEMS', no_batch_dokumen: 'GRN/PMI-SKA/INIT/04', sumber_donor: 'PMI-PST', saldo_stok_saat_ini: 28, satuan: 'Kaleng', lokasi_rak: 'RAK-A4', expired_date: db.items[2].nearest_expired_date, days_remaining: 18, status_expired: 'SEGERA KEDALUWARSA' }
-          ]
-        }
-      };
-    }
-    if (act === 'GET_KARTU_STOK') {
-      var target = db.items.find(function(x) { return x.id_barang === p.id_barang; }) || db.items[0];
-      return {
-        success: true,
-        data: {
-          item: target,
-          summary: { startDate: p.startDate || 'Awal', endDate: p.endDate || 'Sekarang', totalMasukPeriode: target.total_masuk, totalKeluarPeriode: target.total_keluar, saldoAkhirPeriode: target.saldo_stok, nilaiPersediaanAkhir: target.total_nilai },
-          ledger: [
-            { tanggal: '2026-11-25', no_dokumen: 'BM-202611-0001 / GRN-01', keterangan: 'Saldo Awal Gudang PB', barang_masuk: target.total_masuk, barang_keluar: 0, saldo_stok: target.total_masuk, harga_satuan: target.harga_unit, nilai_persediaan: target.total_masuk * target.harga_unit, sumber_barang: target.sumber_donor, tujuan_distribusi: '-' },
-            { tanggal: '2026-11-25', no_dokumen: 'BK-202611-0001 / GDN-01', keterangan: 'Distribusi Bantuan', barang_masuk: 0, barang_keluar: target.total_keluar, saldo_stok: target.saldo_stok, harga_satuan: target.harga_unit, nilai_persediaan: target.total_nilai, sumber_barang: '-', tujuan_distribusi: 'Posko Bantuan PMI Surakarta' }
-          ]
-        }
-      };
-    }
-    if (act === 'GENERATE_REPORT') {
-      return {
-        success: true,
-        data: computeReportLocally(p)
-      };
-    }
-    if (act === 'GET_USERS') return { success: true, data: db.users };
-    if (act === 'GET_LOGS_AND_SETTINGS') return { success: true, data: { logs: db.logs, settings: [] } };
-    return { success: true, message: 'Operasi berhasil dijalankan (Preview Mode).', data: {} };
-  }
 </script>

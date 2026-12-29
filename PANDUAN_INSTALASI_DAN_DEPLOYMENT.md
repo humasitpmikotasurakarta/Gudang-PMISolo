@@ -86,6 +86,13 @@ Masukkan ke-15 file Google Apps Script ke dalam editor dengan urutan berikut:
 
 ## TAHAP 4: MENJALANKAN FUNGSI SETUP AWAL (`setupDatabase`)
 
+> **Password Admin awal tidak ditulis di kode/repo.** Sebelum setup, isi dulu
+> Script Properties: di editor GAS buka **Project Settings (ikon gerigi) >
+> Script Properties > Add script property**, buat property
+> `INITIAL_ADMIN_PASSWORD` dengan password awal pilihan Anda (minimal 10
+> karakter, jangan pakai password yang pernah terpublikasi). Setelah login
+> pertama dan mengganti password Admin, **hapus property itu**.
+
 1. Di bagian atas editor Google Apps Script, pilih file **`Database.gs`**.
 2. Pada dropdown daftar fungsi di sebelah tombol **Jalankan (Run)**, pilih fungsi **`setupDatabase`**.
 3. Klik tombol **Jalankan (Run)**.
@@ -110,19 +117,17 @@ Masukkan ke-15 file Google Apps Script ke dalam editor dengan urutan berikut:
 
 ## TAHAP 5: MENGATUR AKUN ADMINISTRATOR & PEJABAT PENANDATANGAN
 
-Fungsi `setupDatabase()` otomatis membuat 3 akun awal untuk setiap level akses (password disimpan dalam bentuk hash SHA-256):
+Fungsi `setupDatabase()` membuat **satu** akun Admin awal (`admin`) dengan
+password dari Script Properties `INITIAL_ADMIN_PASSWORD` (lihat Tahap 4).
+Tidak ada password bawaan di kode. Akun Petugas Gudang dan Pimpinan dibuat
+Admin dari menu **Pengguna & Sistem** sesuai nama petugas sebenarnya.
 
-| Level Akses (Role) | Username Default | Password Default | Nama & Jabatan Default | Hak Akses Utama |
-| :--- | :---: | :---: | :--- | :--- |
-| **ADMIN** | `admin` | `admin123` | Administrator Logistik PMI | Akses penuh seluruh fitur, kelola pengguna, kelola master barang, edit/hapus transaksi, setujui stock opname, import Excel, backup & audit log |
-| **PETUGAS GUDANG** | `petugas` | `petugas123` | Indro Sri Widodo (*KaSie Kesiapsiagaan dan Respon*) | Melihat stok, input barang masuk (GRN), input barang keluar (GDN), kartu stok, melihat 12 laporan, dan menginput pemeriksaan stock opname |
-| **PIMPINAN** | `pimpinan` | `pimpinan123` | Wanto, S.KM. (*KaBag PB & Relawan*) | Melihat dashboard real-time, melihat stok, melihat 12 laporan, distribusi bantuan & nilai persediaan (tanpa akses mengubah data transaksi) |
-
-**Cara Mengubah Password Admin & Pejabat Laporan setelah Login:**
-1. Masuk ke aplikasi menggunakan akun **`admin`** / **`admin123`**.
+**Setelah Login Pertama:**
+1. Masuk menggunakan akun `admin` dan password awal yang Anda isi di Script Properties.
 2. Buka menu **Pengguna & Sistem** di sidebar kiri.
-3. Klik tombol **Edit** pada baris akun `admin` untuk mengganti password administrator dengan password produksi yang aman, atau klik **+ Tambah Pengguna** untuk membuat akun petugas baru.
-4. Pada panel **Identitas Instansi & Pejabat Laporan**, sesuaikan nama Kepala Markas / KaBag PB & Relawan serta Koordinator Gudang PB, lalu klik **Simpan Pengaturan Instansi**.
+3. Klik tombol **Edit** pada baris akun `admin` untuk mengganti password, lalu buat akun petugas/pimpinan baru.
+4. Hapus property `INITIAL_ADMIN_PASSWORD` dari Script Properties.
+5. Pada panel **Identitas Instansi & Pejabat Laporan**, sesuaikan nama Kepala Markas / KaBag PB & Relawan serta Koordinator Gudang PB, lalu klik **Simpan Pengaturan Instansi**.
 
 ---
 
