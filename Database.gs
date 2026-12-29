@@ -1500,6 +1500,9 @@ function createDatabaseBackup(userObj) {
     var folder = folders.hasNext() ? folders.next() : DriveApp.createFolder(folderName);
     var file = DriveApp.getFileById(ss.getId());
     var copiedFile = file.makeCopy(backupName, folder);
+    // Retensi best-effort: gagal membersihkan backup lama tidak boleh
+    // menggagalkan backup yang baru saja berhasil dibuat.
+    try { pruneOldBackups_(folder, 30); } catch (pruneErr) {}
 
     logUserActivity(
       userObj,
@@ -1527,4 +1530,95 @@ function createDatabaseBackup(userObj) {
     );
     throw new Error('Backup database gagal dibuat: ' + err.message);
   }
+}
+
+
+/**
+ * Retensi backup: simpan `keepCount` file backup terbaru di folder,
+ * sisanya dipindah ke sampah Drive (masih bisa dipulihkan 30 hari).
+ */
+function pruneOldBackups_(folder, keepCount) {
+  var files = [];
+  var it = folder.getFiles();
+  while (it.hasNext()) {
+    var f = it.next();
+    if (String(f.getName()).indexOf('BACKUP_DB_GUDANG_PMI_SURAKARTA_') === 0) {
+      files.push(f);
+    }
+  }
+  files.sort(function(a, b) {
+    return b.getDateCreated().getTime() - a.getDateCreated().getTime();
+  });
+  var trashed = 0;
+  for (var i = keepCount; i < files.length; i++) {
+    try { files[i].setTrashed(true); trashed++; } catch (e) {}
+  }
+  return trashed;
+}
+
+/**
+ * Handler trigger harian backup otomatis. Hanya jalan bila pengaturan
+ * AUTO_BACKUP_ENABLED = 'YA'; kegagalan tercatat di log aktivitas.
+ */
+function scheduledDatabaseBackup() {
+  var enabled = false;
+  try {
+    var rows = getSheetRecords(APP_CONFIG.SHEETS.SETTINGS);
+    for (var i = 0; i < rows.length; i++) {
+      if (String(rows[i].setting_key) === 'AUTO_BACKUP_ENABLED') {
+        enabled = String(rows[i].setting_value || '').toUpperCase() === 'YA';
+      }
+    }
+  } catch (e) {}
+  if (!enabled) return { skipped: true };
+  return createDatabaseBackup({
+    id_user: 'SYSTEM', username: 'system',
+    nama_lengkap: 'Backup Otomatis', role: 'ADMIN'
+  });
+}
+
+/**
+ * Mengaktifkan/menonaktifkan backup otomatis harian (khusus Admin):
+ * memasang/menghapus trigger jam 02.00 dan menyimpan pengaturannya.
+ */
+function setAutoBackup(token, enabled) {
+  var auth = requireServerPermission(token, 'canManageSettings');
+  var triggers = ScriptApp.getProjectTriggers();
+  for (var i = 0; i < triggers.length; i++) {
+    if (triggers[i].getHandlerFunction() === 'scheduledDatabaseBackup') {
+      ScriptApp.deleteTrigger(triggers[i]);
+    }
+  }
+  if (enabled) {
+    ScriptApp.newTrigger('scheduledDatabaseBackup')
+      .timeBased().everyDays(1).atHour(2).create();
+  }
+  saveApplicationSettings(token, { AUTO_BACKUP_ENABLED: enabled ? 'YA' : 'TIDAK' });
+  logUserActivity(auth.user, 'DATABASE', enabled ? 'AUTO_BACKUP_ON' : 'AUTO_BACKUP_OFF',
+    'CONFIG', enabled
+      ? 'Backup otomatis harian diaktifkan (02.00, retensi 30 file)'
+      : 'Backup otomatis harian dinonaktifkan');
+  return {
+    message: enabled
+      ? 'Backup otomatis harian aktif (setiap 02.00, retensi 30 file terbaru).'
+      : 'Backup otomatis harian dinonaktifkan.',
+    autoBackupEnabled: !!enabled
+  };
+}
+
+function getAutoBackupStatus(token) {
+  requireServerPermission(token, 'canManageSettings');
+  var triggerActive = false;
+  var triggers = ScriptApp.getProjectTriggers();
+  for (var i = 0; i < triggers.length; i++) {
+    if (triggers[i].getHandlerFunction() === 'scheduledDatabaseBackup') triggerActive = true;
+  }
+  var settingEnabled = false;
+  var rows = getSheetRecords(APP_CONFIG.SHEETS.SETTINGS);
+  for (var j = 0; j < rows.length; j++) {
+    if (String(rows[j].setting_key) === 'AUTO_BACKUP_ENABLED') {
+      settingEnabled = String(rows[j].setting_value || '').toUpperCase() === 'YA';
+    }
+  }
+  return { autoBackupEnabled: settingEnabled && triggerActive, triggerActive: triggerActive };
 }

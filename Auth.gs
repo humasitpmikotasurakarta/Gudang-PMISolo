@@ -224,6 +224,34 @@ function getSessionUserFromToken(token) {
 }
 
 /**
+ * Mencabut semua sesi milik satu pengguna (mis. setelah password direset,
+ * role/username berubah, atau akun dinonaktifkan). Token yang sedang dipakai
+ * pemanggil dapat dikecualikan agar Admin tidak ter-logout saat mengedit
+ * akunnya sendiri.
+ */
+function revokeUserSessions(idUser, username, exceptToken) {
+  var revoked = 0;
+  var props = PropertiesService.getScriptProperties();
+  var all = props.getProperties();
+  Object.keys(all).forEach(function(key) {
+    if (key.indexOf('SESSION_') !== 0) return;
+    if (exceptToken && key === 'SESSION_' + String(exceptToken).trim()) return;
+    var sess = null;
+    try { sess = JSON.parse(all[key]); } catch (e) { sess = null; }
+    var match = sess && (
+      (idUser && String(sess.id_user) === String(idUser)) ||
+      (username && String(sess.username || '').toLowerCase() === String(username).toLowerCase())
+    );
+    if (match) {
+      try { CacheService.getScriptCache().remove(key); } catch (e2) {}
+      try { props.deleteProperty(key); } catch (e3) {}
+      revoked++;
+    }
+  });
+  return revoked;
+}
+
+/**
  * Mengembalikan matriks permission berdasarkan role pengguna.
  */
 function getRolePermissions(role) {
@@ -401,9 +429,41 @@ function saveUserAccount(token, payload) {
         updateObj.password_hash = hashPassword(plainPass);
       }
 
+      var targetUser = null;
+      var activeAdmins = 0;
+      for (var a = 0; a < users.length; a++) {
+        if (String(users[a].id_user) === idUser) targetUser = users[a];
+        if (String(users[a].role || '').toUpperCase() === 'ADMIN' &&
+            String(users[a].status_aktif || '').toUpperCase() === 'AKTIF') activeAdmins++;
+      }
+      if (!targetUser) {
+        throw new Error('ID Pengguna tidak ditemukan.');
+      }
+      var targetWasActiveAdmin =
+        String(targetUser.role || '').toUpperCase() === 'ADMIN' &&
+        String(targetUser.status_aktif || '').toUpperCase() === 'AKTIF';
+      if (targetWasActiveAdmin && activeAdmins <= 1 &&
+          (role !== 'ADMIN' || statusAktif !== 'AKTIF')) {
+        throw new Error('Admin aktif terakhir tidak boleh dinonaktifkan atau diturunkan role-nya.');
+      }
+      if (String(auth.user.id_user) === idUser && statusAktif !== 'AKTIF') {
+        throw new Error('Anda tidak boleh menonaktifkan akun sendiri.');
+      }
+
       var ok = updateSheetRecordById(APP_CONFIG.SHEETS.USERS, 'USERS', 'id_user', idUser, updateObj);
       if (!ok) {
         throw new Error('ID Pengguna tidak ditemukan.');
+      }
+
+      // Perubahan kredensial/identitas mencabut sesi lama pengguna itu,
+      // kecuali sesi Admin yang sedang melakukan perubahan ini.
+      var identityChanged =
+        !!updateObj.password_hash ||
+        String(targetUser.username || '').toLowerCase() !== username ||
+        String(targetUser.role || '').toUpperCase() !== role ||
+        statusAktif !== 'AKTIF';
+      if (identityChanged) {
+        revokeUserSessions(idUser, targetUser.username, token);
       }
       logUserActivity(
         auth.user,
@@ -423,13 +483,22 @@ function saveUserAccount(token, payload) {
 function saveApplicationSettings(token, settingsPayload) {
   var auth = requireServerPermission(token, 'canManageSettings');
   return executeWithWarehouseLock(function() {
+    var ALLOWED_SETTING_KEYS = [
+      'NAMA_INSTANSI', 'ALAMAT_INSTANSI', 'TELEPON_INSTANSI',
+      'NAMA_KEPALA_MARKAS', 'NAMA_KOORDINATOR_GUDANG', 'AUTO_BACKUP_ENABLED'
+    ];
     var existing = getSheetRecords(APP_CONFIG.SHEETS.SETTINGS);
     var now = getCurrentTimestamp();
-    var keys = Object.keys(settingsPayload || {});
+    var keys = Object.keys(settingsPayload || {}).filter(function(k) {
+      return ALLOWED_SETTING_KEYS.indexOf(k) !== -1;
+    });
+    if (!keys.length) {
+      throw new Error('Tidak ada pengaturan yang valid untuk disimpan.');
+    }
 
     for (var i = 0; i < keys.length; i++) {
       var k = keys[i];
-      var val = String(settingsPayload[k] || '').trim();
+      var val = String(settingsPayload[k] || '').trim().slice(0, 500);
       var found = false;
       for (var j = 0; j < existing.length; j++) {
         if (String(existing[j].setting_key) === k) {

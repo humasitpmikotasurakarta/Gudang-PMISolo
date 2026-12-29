@@ -34,7 +34,7 @@ ke Google Drive.
 ## Pengembangan
 
 ```bash
-npm test        # tes regresi Tahap 0 + Tahap 1
+npm test        # tes regresi Tahap 0 + Tahap 1 + Tahap 2
 npm run build   # bundle frontend ke dist/ dan Preview_Lokal
 ```
 
@@ -54,3 +54,12 @@ Instalasi baru dan setup awal: lihat
 dan [PANDUAN_VERCEL_GAS.md](PANDUAN_VERCEL_GAS.md).
 Password Admin awal diisi pemilik lewat Script Properties
 `INITIAL_ADMIN_PASSWORD`; tidak ada password bawaan di repo ini.
+
+## Keamanan & backup
+
+- Reset password, ganti username/role, atau menonaktifkan akun mencabut
+  sesi lama pengguna tersebut. Admin aktif terakhir tidak bisa
+  dinonaktifkan atau diturunkan role-nya.
+- Backup otomatis harian (02.00) dapat diaktifkan Admin dari menu
+  Pengaturan; retensi 30 file backup terbaru di folder Drive, sisanya
+  dipindah ke sampah Drive.

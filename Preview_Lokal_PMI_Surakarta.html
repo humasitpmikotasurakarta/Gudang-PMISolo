@@ -872,7 +872,12 @@
 
   /* FOOTER APLIKASI (STAY FREEZE) */
   .app-footer {
-    height: 46px;
+    min-height: 46px;
+    font-size: 0.82rem;
+    flex-wrap: wrap;
+    row-gap: 2px;
+    padding-top: 6px;
+    padding-bottom: 6px;
     flex-shrink: 0;
     padding: 0 32px;
     display: flex;
@@ -3345,6 +3350,9 @@
     <div class="d-flex flex-wrap gap-2">
       <button class="btn btn-outline-dark rounded-pill btn-sm px-3" type="button" onclick="triggerManualBackup()">
         <i class="bi bi-cloud-arrow-up-fill"></i> Backup Database ke Drive
+      </button>
+      <button class="btn btn-outline-secondary rounded-pill btn-sm px-3" type="button" id="btnAutoBackup" onclick="toggleAutoBackup()">
+        <i class="bi bi-clock-history"></i> <span id="autoBackupLabel">Backup Otomatis: …</span>
       </button>
       <button class="btn-pmi btn-sm" type="button" onclick="openUserModal()">
         <i class="bi bi-person-plus-fill"></i> Tambah Pengguna
@@ -8409,6 +8417,7 @@
       document.getElementById('setNamaKepalaMarkas').value = APP_STATE.settings.NAMA_KEPALA_MARKAS || '';
       document.getElementById('setNamaKoordinatorGudang').value = APP_STATE.settings.NAMA_KOORDINATOR_GUDANG || '';
     });
+    refreshAutoBackupStatus();
   }
 
   function renderUsersTable(users) {
@@ -8522,6 +8531,29 @@
     callServerApi('SAVE_SETTINGS', payload, { loadingTitle: 'Menyimpan Konfigurasi Instansi...' })
       .then(function(res) {
         APP_STATE.settings = Object.assign(APP_STATE.settings, payload);
+        showToast(res.message, 'success');
+      });
+  }
+
+  var autoBackupEnabledState = false;
+
+  function refreshAutoBackupStatus() {
+    callServerApi('GET_AUTO_BACKUP_STATUS', {}, { silent: true })
+      .then(function(res) {
+        autoBackupEnabledState = !!(res.data && res.data.autoBackupEnabled);
+        var label = document.getElementById('autoBackupLabel');
+        if (label) label.textContent = 'Backup Otomatis: ' + (autoBackupEnabledState ? 'Aktif 02.00' : 'Nonaktif');
+      })
+      .catch(function() {});
+  }
+
+  function toggleAutoBackup() {
+    var target = !autoBackupEnabledState;
+    callServerApi('SET_AUTO_BACKUP', { enabled: target }, { loadingTitle: target ? 'Mengaktifkan Backup Otomatis Harian...' : 'Menonaktifkan Backup Otomatis...' })
+      .then(function(res) {
+        autoBackupEnabledState = target;
+        var label = document.getElementById('autoBackupLabel');
+        if (label) label.textContent = 'Backup Otomatis: ' + (target ? 'Aktif 02.00' : 'Nonaktif');
         showToast(res.message, 'success');
       });
   }

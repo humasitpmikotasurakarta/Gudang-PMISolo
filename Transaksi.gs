@@ -225,6 +225,9 @@ function saveTransaksiMasuk(token, payload) {
     if (jumlahMasuk <= 0) {
       throw new Error('Jumlah barang masuk harus lebih besar dari 0.');
     }
+    if (tanggal > getTodayDateString()) {
+      throw new Error('Tanggal transaksi tidak boleh di masa depan.');
+    }
 
     // Ambil detail barang dari MASTER_BARANG
     var masters = getSheetRecords(APP_CONFIG.SHEETS.MASTER_BARANG);
@@ -242,6 +245,9 @@ function saveTransaksiMasuk(token, payload) {
     var hargaUnit = payload.harga_unit !== undefined && payload.harga_unit !== ''
       ? toNumber(payload.harga_unit, toNumber(masterItem.harga_unit, 0))
       : toNumber(masterItem.harga_unit, 0);
+    if (hargaUnit < 0) {
+      throw new Error('Harga unit tidak boleh negatif.');
+    }
     var totalNilai = jumlahMasuk * hargaUnit;
 
     // Upload dokumen pendukung jika ada
@@ -526,6 +532,9 @@ function saveTransaksiKeluar(token, payload) {
     }
     if (jumlahKeluar <= 0) {
       throw new Error('Jumlah barang keluar harus lebih besar dari 0.');
+    }
+    if (tanggal > getTodayDateString()) {
+      throw new Error('Tanggal transaksi tidak boleh di masa depan.');
     }
     if (!tujuanDistribusi) {
       throw new Error('Tujuan Distribusi wajib diisi.');

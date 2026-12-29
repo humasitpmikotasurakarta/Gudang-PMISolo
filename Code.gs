@@ -199,6 +199,13 @@ function processApiRequest(requestObj) {
           data: backupRes
         };
 
+      case 'SET_AUTO_BACKUP':
+        var autoBackupRes = setAutoBackup(token, !!(payload && payload.enabled));
+        return { success: true, message: autoBackupRes.message, data: autoBackupRes };
+
+      case 'GET_AUTO_BACKUP_STATUS':
+        return { success: true, data: getAutoBackupStatus(token) };
+
       // 3. DASHBOARD REAL-TIME & INITIAL BUNDLE
       case 'GET_INITIAL_BUNDLE':
         var bundleData = getInitialWarehouseBundle(token, payload);
