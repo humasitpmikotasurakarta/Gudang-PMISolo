@@ -10,7 +10,7 @@ Arsitektur ini memungkinkan Anda meng-hosting tampilan aplikasi (**Frontend HTML
 Agar Google Apps Script dapat menerima *request* data dari Vercel, `Code.gs` kini telah dilengkapi fungsi **`doPost(e)`** dan output JSON `ContentService`.
 
 1. Buka editor **Google Apps Script** proyek Anda.
-2. Salin isi file **`Code.gs`** terbaru ke dalam `Code.gs` di editor GAS (serta pastikan `Dashboard.gs`, `Database.gs`, `Barang.gs`, `Laporan.gs`, `Index.html`, `CSS.html`, `Components.html`, dan `JavaScript.html` sudah diperbarui).
+2. Salin file **`.gs`** yang berubah ke editor GAS (mis. `Code.gs`, `Auth.gs`, `Utils.gs`, `Database.gs`). File HTML **tidak** masuk GAS; HTML hanya di GitHub dan di-deploy Vercel.
 3. Klik tombol **Deploy** (kanan atas) &rarr; **Manage deployments** (Kelola deployment).
 4. Klik ikon **Edit (Pensil)** pada deployment aktif Anda:
    - Pada bagian **Version**, pilih **New version** (Versi baru).

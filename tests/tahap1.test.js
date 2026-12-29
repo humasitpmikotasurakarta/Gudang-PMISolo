@@ -158,6 +158,13 @@ ok('router BACKUP_DATABASE gagal = success false, bukan klaim berhasil', () => {
   driveShouldFail = false;
 });
 
+ok('doGet tanpa parameter menampilkan status API (GAS tanpa file HTML)', () => {
+  const res = JSON.parse(ctx.doGet({ parameter: {} }).text);
+  assert.strictEqual(res.success, true);
+  assert.strictEqual(res.status, 'ONLINE');
+  assert.ok(!read('Code.gs').includes('createTemplateFromFile'));
+});
+
 console.log('Kerapian repo');
 ok('frontend.html duplikat sudah dihapus, README & .gitignore ada', () => {
   assert.strictEqual(fs.existsSync(path.join(root, 'frontend.html')), false);

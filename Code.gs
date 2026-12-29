@@ -38,19 +38,23 @@ function doGet(e) {
     }
   }
 
-  var template = HtmlService.createTemplateFromFile('Index');
-  return template
-    .evaluate()
-    .setTitle(APP_CONFIG.APP_NAME + ' - ' + APP_CONFIG.INSTANSI)
-    .addMetaTag('viewport', 'width=device-width, initial-scale=1.0, maximum-scale=5.0')
-    .setXFrameOptionsMode(HtmlService.XFrameOptionsMode.ALLOWALL);
+  // GAS hanya berisi file .gs (API). Tampilan ada di GitHub/Vercel,
+  // jadi membuka URL Web App ini cukup menampilkan status API.
+  return createJsonOutput_({
+    success: true,
+    status: 'ONLINE',
+    app: APP_CONFIG.APP_NAME,
+    instansi: APP_CONFIG.INSTANSI,
+    version: APP_CONFIG.VERSION,
+    message: 'Backend API Gudang PB. Buka aplikasi di https://gudangpb-pmisolo.vercel.app/'
+  });
 }
 
 /**
  * Menangani HTTP POST dari Frontend yang di-deploy di Vercel (REST JSON API).
  * Menggunakan ContentService (MimeType.JSON) sehingga mendukung panggilan fetch()
  * lintas domain (CORS) dari Vercel baik secara langsung (text/plain;charset=utf-8)
- * maupun melalui Vercel Serverless Proxy (/api/gas).
+ * dari frontend Vercel.
  */
 function doPost(e) {
   try {
@@ -85,13 +89,6 @@ function createJsonOutput_(dataObj) {
     .setMimeType(ContentService.MimeType.JSON);
 }
 
-/**
- * Helper untuk menyertakan file HTML modular (CSS.html, Components.html, JavaScript.html)
- * ke dalam Index.html.
- */
-function include(filename) {
-  return HtmlService.createHtmlOutputFromFile(filename).getContent();
-}
 
 /**
  * Menambahkan menu kustom "Gudang PMI Surakarta" pada toolbar Google Spreadsheet

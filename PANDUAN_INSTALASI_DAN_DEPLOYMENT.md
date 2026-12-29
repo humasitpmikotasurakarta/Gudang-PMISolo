@@ -73,14 +73,13 @@ Masukkan ke-15 file Google Apps Script ke dalam editor dengan urutan berikut:
    - Buat **`Dashboard`** -> tempel seluruh isi `Dashboard.gs`
    - Buat **`Laporan`** -> tempel seluruh isi `Laporan.gs`
 
-### C. 4 File Frontend Antarmuka (`.html`)
-1. Klik tombol **`+` (Tambahkan file / Add a file)** > pilih **HTML**.
-   > **Penting:** Saat mengetik nama file HTML, **jangan** mengetik akhiran `.html` (cukup ketik `Index`, `CSS`, `Components`, `JavaScript`). Perhatikan huruf besar/kecil agar sama persis:
-   - Buat **`Index`** -> tempel seluruh isi `Index.html`
-   - Buat **`CSS`** -> tempel seluruh isi `CSS.html`
-   - Buat **`Components`** -> tempel seluruh isi `Components.html`
-   - Buat **`JavaScript`** -> tempel seluruh isi `JavaScript.html`
-2. Tekan **`Ctrl + S`** (atau ikon disket **Simpan project**) untuk menyimpan seluruh file.
+### C. File Frontend Antarmuka (`.html`) — TIDAK masuk GAS
+
+File `Index.html`, `CSS.html`, `Components.html`, dan `JavaScript.html`
+hanya ada di GitHub dan di-bundle Vercel menjadi tampilan aplikasi.
+Project Google Apps Script cukup berisi file `.gs` di atas sebagai API;
+jangan membuat file HTML di editor GAS. Tekan **`Ctrl + S`** untuk
+menyimpan seluruh file `.gs`.
 
 ---
 

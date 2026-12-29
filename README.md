@@ -43,8 +43,9 @@ npm run build   # bundle frontend ke dist/ dan Preview_Lokal
 1. **Frontend:** push ke `main`, Vercel otomatis build & deploy.
    URL backend diganti lewat environment variable `GAS_WEB_APP_URL`
    di Vercel lalu redeploy (tidak bisa diganti dari browser).
-2. **Backend:** salin file `*.gs` dan frontend modular yang berubah ke
-   editor Google Apps Script, lalu **Deploy → Manage deployments →
+2. **Backend:** salin hanya file `*.gs` yang berubah ke editor Google
+   Apps Script (file HTML hanya di GitHub/Vercel, tidak masuk GAS),
+   lalu **Deploy → Manage deployments →
    Edit deployment aktif → Version: New version**. Jangan membuat
    New deployment karena URL berubah dan situs tetap memakai backend lama.
 
