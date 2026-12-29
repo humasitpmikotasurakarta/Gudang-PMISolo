@@ -21,11 +21,15 @@ function generateUniqueId(prefix) {
 }
 
 /**
- * Menghasilkan hash SHA-256 untuk password pengguna dengan salt aplikasi.
+ * Hash password format v2: salt acak per pengguna + SHA-256 beriterasi.
+ * Format tersimpan: v2$<salt-hex>$<iterasi>$<hash-hex>
+ * GAS tidak menyediakan bcrypt/argon2; iterasi memperlambat tebakan offline
+ * dibanding hash tunggal, dan salt per-user membuat hash tiap akun unik
+ * walaupun passwordnya sama.
  */
-function hashPassword(plainPassword) {
-  var salt = 'PMI_KOTA_SURAKARTA_WAREHOUSE_SALT_2026';
-  var raw = String(plainPassword || '') + '::' + salt;
+var PASSWORD_HASH_ITERATIONS = 10000;
+
+function sha256Hex_(raw) {
   var digest = Utilities.computeDigest(Utilities.DigestAlgorithm.SHA_256, raw, Utilities.Charset.UTF_8);
   var hex = [];
   for (var i = 0; i < digest.length; i++) {
@@ -36,6 +40,52 @@ function hashPassword(plainPassword) {
     hex.push(byteStr);
   }
   return hex.join('');
+}
+
+function hashPassword(plainPassword) {
+  var salt = Utilities.getUuid().replace(/-/g, '') + Utilities.getUuid().replace(/-/g, '');
+  var hash = sha256Hex_(salt + '::' + String(plainPassword || ''));
+  for (var i = 1; i < PASSWORD_HASH_ITERATIONS; i++) {
+    hash = sha256Hex_(hash + '::' + salt);
+  }
+  return 'v2$' + salt + '$' + PASSWORD_HASH_ITERATIONS + '$' + hash;
+}
+
+/** Hash format lama (salt statis bersama), hanya untuk verifikasi migrasi. */
+function legacyHashPassword_(plainPassword) {
+  return sha256Hex_(String(plainPassword || '') + '::PMI_KOTA_SURAKARTA_WAREHOUSE_SALT_2026');
+}
+
+function needsPasswordRehash(storedHash) {
+  return String(storedHash || '').indexOf('v2$') !== 0;
+}
+
+/**
+ * Verifikasi password terhadap hash tersimpan (v2 maupun legacy).
+ * Perbandingan akhir memakai constantTimeEquals_ dari Auth.gs bila tersedia.
+ */
+function verifyPassword(plainPassword, storedHash) {
+  var stored = String(storedHash || '').trim();
+  var plain = String(plainPassword || '');
+  var equals = (typeof constantTimeEquals_ === 'function')
+    ? constantTimeEquals_
+    : function(a, b) { return a === b; };
+
+  if (stored.indexOf('v2$') === 0) {
+    var parts = stored.split('$');
+    if (parts.length !== 4) return false;
+    var salt = parts[1];
+    var iterations = parseInt(parts[2], 10);
+    if (!salt || !(iterations > 0) || iterations > 100000) return false;
+    var hash = sha256Hex_(salt + '::' + plain);
+    for (var i = 1; i < iterations; i++) {
+      hash = sha256Hex_(hash + '::' + salt);
+    }
+    return equals(hash, parts[3]);
+  }
+  // Legacy: hash tunggal salt statis. Plaintext tidak pernah diterima
+  // karena yang dibandingkan selalu hasil hash dari input.
+  return equals(legacyHashPassword_(plain), stored);
 }
 
 /**

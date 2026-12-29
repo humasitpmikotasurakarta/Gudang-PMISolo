@@ -4,6 +4,7 @@
   "private": true,
   "description": "Sistem Informasi Manajemen Stok Gudang PMI Kota Surakarta (Vercel Frontend + Google Apps Script Backend)",
   "scripts": {
-    "build": "node build-vercel.js"
+    "build": "node build-vercel.js",
+    "test": "node tests/tahap0.test.js && node tests/tahap1.test.js"
   }
 }

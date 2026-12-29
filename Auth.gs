@@ -78,7 +78,6 @@ function authenticateUser(username, plainPassword) {
     throw new Error('Sistem belum di-setup. Hubungi Administrator untuk menjalankan setup awal.');
   }
 
-  var inputHash = hashPassword(cleanPass);
   var foundUser = null;
 
   for (var i = 0; i < users.length; i++) {
@@ -99,13 +98,24 @@ function authenticateUser(username, plainPassword) {
   }
 
   var storedHash = String(foundUser.password_hash || '').trim();
-  // Hanya hash yang diterima; password plaintext di sheet tidak lagi berlaku.
-  if (!constantTimeEquals_(storedHash, inputHash)) {
+  // Hanya hash yang diterima; password plaintext di sheet tidak berlaku.
+  if (!verifyPassword(cleanPass, storedHash)) {
     recordLoginFailure_(cleanUser);
     throw new Error('Username atau password yang Anda masukkan salah.');
   }
 
   clearLoginFailures_(cleanUser);
+
+  // Migrasi transparan: hash format lama langsung ditingkatkan ke v2
+  // (salt per-user + iterasi) pada login yang berhasil.
+  if (needsPasswordRehash(storedHash)) {
+    try {
+      updateSheetRecordById(APP_CONFIG.SHEETS.USERS, 'USERS', 'id_user', foundUser.id_user, {
+        password_hash: hashPassword(cleanPass),
+        updated_at: getCurrentTimestamp()
+      });
+    } catch (rehashErr) {}
+  }
 
   // Buat session token aman
   var token = 'TKN-' + Utilities.getUuid().replace(/-/g, '') + '-' + new Date().getTime();
@@ -345,8 +355,8 @@ function saveUserAccount(token, payload) {
     var now = getCurrentTimestamp();
 
     if (!idUser) {
-      if (!plainPass || plainPass.length < 6) {
-        throw new Error('Password pengguna baru wajib diisi minimal 6 karakter.');
+      if (!plainPass || plainPass.length < 8) {
+        throw new Error('Password pengguna baru wajib diisi minimal 8 karakter.');
       }
       var newUser = {
         id_user: generateUniqueId('USR'),
@@ -385,8 +395,8 @@ function saveUserAccount(token, payload) {
         updated_at: now
       };
       if (plainPass && plainPass.trim() !== '') {
-        if (plainPass.length < 6) {
-          throw new Error('Password baru minimal 6 karakter.');
+        if (plainPass.length < 8) {
+          throw new Error('Password baru minimal 8 karakter.');
         }
         updateObj.password_hash = hashPassword(plainPass);
       }

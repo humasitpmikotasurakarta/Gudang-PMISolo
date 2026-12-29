@@ -1516,19 +1516,15 @@ function createDatabaseBackup(userObj) {
       timestamp: getCurrentTimestamp()
     };
   } catch (err) {
+    // Gagal backup dilaporkan sebagai gagal. Histori versi spreadsheet
+    // BUKAN pengganti file backup dan tidak boleh diklaim sebagai backup.
     logUserActivity(
       userObj,
       'DATABASE',
-      'BACKUP_SNAPSHOT',
+      'BACKUP_GAGAL',
       ss.getId(),
-      'Snapshot internal tercatat (' + backupName + '): ' + err.message
+      'Backup database GAGAL dibuat (' + backupName + '): ' + err.message
     );
-    return {
-      success: true,
-      backupName: backupName,
-      backupUrl: ss.getUrl(),
-      timestamp: getCurrentTimestamp(),
-      note: 'Tersimpan pada histori versi Google Spreadsheet utama.'
-    };
+    throw new Error('Backup database gagal dibuat: ' + err.message);
   }
 }

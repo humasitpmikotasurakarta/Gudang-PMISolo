@@ -4509,6 +4509,9 @@
       .then(function(res) {
         showToast(res.message + ' (' + res.data.backupName + ')', 'success');
         loadUsersAndSettingsData();
+      })
+      .catch(function() {
+        // Pesan gagal backup sudah ditampilkan callServerApi; jangan klaim berhasil.
       });
   }
 

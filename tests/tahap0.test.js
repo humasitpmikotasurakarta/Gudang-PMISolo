@@ -8,6 +8,7 @@ const fs = require('fs');
 const path = require('path');
 const vm = require('vm');
 const assert = require('assert');
+const crypto = require('crypto');
 
 const root = path.join(__dirname, '..');
 const read = (f) => fs.readFileSync(path.join(root, f), 'utf8');
@@ -50,7 +51,15 @@ const ctx = {
       deleteProperty: (k) => propStore.delete(k)
     })
   },
-  Utilities: { getUuid: () => 'xxxxxxxx-xxxx-xxxx-xxxx-xxxxxxxxxxxx' },
+  Utilities: {
+    getUuid: () => crypto.randomUUID(),
+    DigestAlgorithm: { SHA_256: 'SHA_256' },
+    Charset: { UTF_8: 'UTF_8' },
+    computeDigest: (algo, raw) =>
+      Array.from(crypto.createHash('sha256').update(String(raw), 'utf8').digest())
+        .map((b) => (b > 127 ? b - 256 : b)),
+    formatDate: () => '2026-12-29 10:00:00'
+  },
   ContentService: {
     MimeType: { JSON: 'JSON' },
     createTextOutput: (text) => ({ setMimeType: () => ({ text }) })
@@ -66,9 +75,14 @@ const ctx = {
     }),
     createHtmlOutputFromFile: () => ({ getContent: () => '' })
   },
-  hashPassword: (p) => 'H:' + p,
   getCurrentTimestamp: () => '2026-12-29 10:00:00',
   getSheetRecords: () => users,
+  updateSheetRecordById: (sheet, key, idCol, idVal, fields) => {
+    const u = users.find((x) => String(x[idCol]) === String(idVal));
+    if (!u) return false;
+    Object.assign(u, fields);
+    return true;
+  },
   getInitialWarehouseBundle: () => null,
   logUserActivity: () => {},
   setupDatabase: () => {
@@ -77,11 +91,12 @@ const ctx = {
   }
 };
 vm.createContext(ctx);
+vm.runInContext(read('Utils.gs'), ctx, { filename: 'Utils.gs' });
 vm.runInContext(read('Auth.gs'), ctx, { filename: 'Auth.gs' });
 vm.runInContext(read('Code.gs'), ctx, { filename: 'Code.gs' });
 
 const admin = {
-  id_user: 'U1', username: 'admin', password_hash: 'H:sandi-kuat',
+  id_user: 'U1', username: 'admin', password_hash: ctx.hashPassword('sandi-kuat'),
   nama_lengkap: 'Admin', role: 'ADMIN', jabatan: '', email: '', no_hp: '',
   status_aktif: 'AKTIF'
 };

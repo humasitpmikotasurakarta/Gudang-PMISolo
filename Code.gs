@@ -124,10 +124,14 @@ function menuRecalculateBalances() {
 }
 
 function menuCreateBackup() {
-  var res = createDatabaseBackup({ id_user: 'ADMIN-SHEET', username: 'admin', nama_lengkap: 'Admin Spreadsheet', role: 'ADMIN' });
   try {
+    var res = createDatabaseBackup({ id_user: 'ADMIN-SHEET', username: 'admin', nama_lengkap: 'Admin Spreadsheet', role: 'ADMIN' });
     SpreadsheetApp.getUi().alert('Backup Selesai', 'File Backup: ' + res.backupName, SpreadsheetApp.getUi().ButtonSet.OK);
-  } catch (e) {}
+  } catch (e) {
+    try {
+      SpreadsheetApp.getUi().alert('Backup Gagal', e.message || String(e), SpreadsheetApp.getUi().ButtonSet.OK);
+    } catch (e2) {}
+  }
 }
 
 /**
